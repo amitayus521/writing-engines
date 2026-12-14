@@ -1,0 +1,2 @@
+# Dependencies used by the static-site generators (core QA tools use only stdlib).
+Markdown>=3.5,<4

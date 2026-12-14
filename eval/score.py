@@ -21,7 +21,7 @@ eval 汇总脚本 —— 把盲排结果算成三个数字。
 第一版这里是个坑——模板每次重跑都会换标签，导致评分者照着上次的标签填表、
 脚本按新的 key 解析，结果全错而且看不出来。
 
-说明：本文件在无 Python 沙箱内写成，未经实际执行。首次使用请先跑 --selftest。
+评分器输入契约回归测试见 `eval/test_score.py`；首次使用前可运行 `--selftest` 验证算术。
 """
 
 import argparse
@@ -59,24 +59,51 @@ def make_key(path, seed=20261125):
 
 
 def load_key(path):
+    """加载并严格校验题目—标签—引擎映射，拒绝缺项、额外题目与坏结构。"""
     if not path.exists():
         sys.exit(f"[error] 缺 {path}\n先跑：python3 eval/score.py --make-key")
-    key = json.loads(path.read_text(encoding="utf-8"))
-    missing = [t for t in topic_ids() if t not in key]
-    if missing:
-        sys.exit(f"[error] key.json 缺题号：{', '.join(missing)}；重跑 --make-key")
+    try:
+        key = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        sys.exit(f"[error] 无法读取 key 文件 {path}：{exc}")
+    if not isinstance(key, dict):
+        sys.exit("[error] key.json 顶层必须是对象")
+
+    expected = set(topic_ids())
+    actual = set(key)
+    missing, extra = sorted(expected - actual), sorted(actual - expected)
+    if missing or extra:
+        detail = []
+        if missing:
+            detail.append(f"缺题号：{', '.join(missing)}")
+        if extra:
+            detail.append(f"多余题号：{', '.join(extra)}")
+        sys.exit("[error] key.json 题目集合不匹配；" + "；".join(detail) + "；重跑 --make-key")
+
     for tid, mapping in key.items():
-        if sorted(mapping) != LABELS:
-            sys.exit(f"[error] {tid} 的标签不是 A-D 完整四件：{sorted(mapping)}")
-        if sorted(mapping.values()) != sorted(ENGINES):
-            sys.exit(f"[error] {tid} 的引擎重复或缺失：{sorted(mapping.values())}")
+        if not isinstance(mapping, dict) or sorted(mapping) != LABELS:
+            labels = sorted(mapping) if isinstance(mapping, dict) else type(mapping).__name__
+            sys.exit(f"[error] {tid} 的标签不是 A-D 完整四件：{labels}")
+        if any(not isinstance(engine, str) for engine in mapping.values()) or sorted(mapping.values()) != sorted(ENGINES):
+            values = sorted(str(engine) for engine in mapping.values())
+            sys.exit(f"[error] {tid} 的引擎重复或缺失：{values}")
     return key
 
 
 def load_rankings(path):
-    rows, bad = [], 0
-    with path.open(encoding="utf-8-sig", newline="") as fh:
-        for r in csv.DictReader(fh):
+    """返回 (有效记录, 无效行数)。同一评分者对同一题只能提交一次。"""
+    rows, bad, seen = [], 0, set()
+    try:
+        fh = path.open(encoding="utf-8-sig", newline="")
+    except OSError as exc:
+        sys.exit(f"[error] 无法打开评分表 {path}：{exc}")
+    with fh:
+        reader = csv.DictReader(fh)
+        required = {"topic", "rater", "rank1", "rank2", "rank3", "rank4"}
+        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+            missing = sorted(required - set(reader.fieldnames or []))
+            sys.exit(f"[error] rankings.csv 表头缺字段：{', '.join(missing)}")
+        for line_no, r in enumerate(reader, start=2):
             topic = (r.get("topic") or "").strip()
             rater = (r.get("rater") or "").strip()
             order = [(r.get(f"rank{i}") or "").strip().upper() for i in range(1, 5)]
@@ -84,17 +111,21 @@ def load_rankings(path):
                 continue                      # 空白行
             if not topic or not rater:
                 bad += 1
-                print(f"[warn] 缺 topic/rater，跳过：{r}", file=sys.stderr)
+                print(f"[error] 第 {line_no} 行缺 topic/rater：{r}", file=sys.stderr)
                 continue
             if len(set(order)) != 4 or any(o not in LABELS for o in order):
                 bad += 1
-                print(f"[warn] {topic}/{rater} 排序不完整或重复：{order}，跳过", file=sys.stderr)
+                print(f"[error] {topic}/{rater} 排序不完整或重复：{order}，跳过", file=sys.stderr)
                 continue
+            identity = (topic, rater)
+            if identity in seen:
+                bad += 1
+                print(f"[error] 第 {line_no} 行重复提交：{topic}/{rater}", file=sys.stderr)
+                continue
+            seen.add(identity)
             rows.append({"topic": topic, "rater": rater, "order": order,
                          "note": (r.get("note") or "").strip()})
-    if bad:
-        print(f"[warn] 共跳过 {bad} 行，请检查 rankings.csv", file=sys.stderr)
-    return rows
+    return rows, bad
 
 
 def resolve(rows, key):
@@ -108,6 +139,13 @@ def resolve(rows, key):
                     "engine_order": [mapping[l] for l in r["order"]],
                     "note": r["note"]})
     return out
+
+
+def assignment_gaps(rows, assignments):
+    """返回计划中缺失及未分配的 (topic, rater) 对，防止部分数据冒充完整轮次。"""
+    expected = {(topic, rater) for topic, raters in assignments.items() for rater in raters}
+    actual = {(row["topic"], row["rater"]) for row in rows}
+    return sorted(expected - actual), sorted(actual - expected)
 
 
 # ---------------------------------------------------------------- 计算
@@ -395,8 +433,9 @@ def selftest():
     if res["per_topic"]["t01"]["best"] != "sanlian-writing":
         print("[fail] 每题最优算错")
         ok = False
-    if res["mean_rho"] != float("nan") and res["n_rho"] == 0:
-        pass  # 单评分者无 ρ，符合预期
+    if not math.isnan(res["mean_rho"]) or res["n_rho"] != 0:
+        print("[fail] 单评分者数据应没有可计算的一致性系数")
+        ok = False
     if res["borda"]["sanlian-writing"] != 8:   # 2 题 × 4 分
         print(f"[fail] Borda：期望 8，得到 {res['borda'].get('sanlian-writing')}")
         ok = False
@@ -458,7 +497,28 @@ def load_assign():
         print("[warn] 缺 assign.json，按「3 位评分者全评」生成评分表。"
               "建议先跑 python3 eval/blind.py 生成分配。", file=sys.stderr)
         return {tid: ["R1", "R2", "R3"] for tid in topic_ids()}
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        sys.exit(f"[error] 无法读取评分者分配 {path}：{exc}")
+    if not isinstance(data, dict):
+        sys.exit("[error] assign.json 顶层必须是对象")
+    expected, actual = set(topic_ids()), set(data)
+    if expected != actual:
+        missing, extra = sorted(expected - actual), sorted(actual - expected)
+        details = []
+        if missing:
+            details.append(f"缺题号：{', '.join(missing)}")
+        if extra:
+            details.append(f"多余题号：{', '.join(extra)}")
+        sys.exit("[error] assign.json 题目集合不匹配；" + "；".join(details))
+    raters = {"R1", "R2", "R3"}
+    for tid, assigned in data.items():
+        if (not isinstance(assigned, list) or not assigned or
+                any(not isinstance(r, str) or r not in raters for r in assigned) or
+                len(set(assigned)) != len(assigned)):
+            sys.exit(f"[error] {tid} 的评分者分配无效：{assigned!r}")
+    return data
 
 
 def write_template(key, assign):
@@ -503,15 +563,31 @@ def main(argv=None):
         return 2
 
     key = load_key(Path(args.key))
-    rows = load_rankings(Path(args.input))
+    rows, invalid_rows = load_rankings(Path(args.input))
+    if invalid_rows:
+        sys.exit(f"[error] 评分表含 {invalid_rows} 行无效数据；已拒绝基于不完整排序生成结果")
     if not rows:
         sys.exit("[error] rankings.csv 里没有有效数据")
+
+    assignments = load_assign()
+    missing, unexpected = assignment_gaps(rows, assignments)
+    if missing or unexpected:
+        if missing:
+            detail = ", ".join(f"{topic}/{rater}" for topic, rater in missing)
+            print(f"[error] 评分尚未完成，缺少分配记录：{detail}", file=sys.stderr)
+        if unexpected:
+            detail = ", ".join(f"{topic}/{rater}" for topic, rater in unexpected)
+            print(f"[error] 评分表含未分配记录：{detail}", file=sys.stderr)
+        return 2
 
     resolved = resolve(rows, key)
     res = compute(resolved)
 
     if args.json:
-        print(json.dumps({k: v for k, v in res.items()}, ensure_ascii=False, indent=2))
+        payload = dict(res)
+        if math.isnan(payload["mean_rho"]):
+            payload["mean_rho"] = None
+        print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
     else:
         print(render(res, resolved))
     return 0

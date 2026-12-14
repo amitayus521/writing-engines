@@ -23,8 +23,7 @@
   A1-A3 原子文件每个原子须有族标签，且与 atoms/index.json 一致
   E11 SKILL.md 里写的每个 `路径` 都必须真实存在（死链接会让 agent 读空）
 
-退出码：0 全通过 / 1 有错误 / 2 参数错误
-说明：本文件在无 Python 沙箱内写成，未经实际执行。
+退出码：0 全通过 / 1 有错误（严格模式也包括警告）/ 2 参数错误
 """
 
 import argparse
@@ -107,7 +106,6 @@ def lint_engine(engine_dir, strict=False):
         return [Issue("E1", "error", f"{engine_dir.name}: 缺 SKILL.md")]
 
     raw = skill.read_bytes()
-    size = len(raw)
     text = raw.decode("utf-8", errors="replace")
     chars = len(text)
 
@@ -196,8 +194,8 @@ def lint_engine(engine_dir, strict=False):
         issues.append(Issue("E10", "warn",
                             "examples/ 没有 > 1KB 的完整产出（片段不算示例）"))
 
-    if strict:
-        issues = [i for i in issues if True]  # warn 也计入失败，见下方汇总
+    # strict affects the final exit status in main(); preserve warnings here so
+    # the report remains informative in both strict and non-strict runs.
     return issues
 
 

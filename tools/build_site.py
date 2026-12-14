@@ -42,10 +42,15 @@ def counts():
     try:
         j = json.loads((ROOT / "atoms/index.json").read_text(encoding="utf-8"))
         atoms = len(j) if isinstance(j, list) else len(j.get("atoms") or j.get("items") or [])
-    except Exception:
+    except (OSError, json.JSONDecodeError, AttributeError):
         atoms = 0
+    try:
+        profiles = len(json.loads((ROOT / "tools/engine_profiles.json").read_text(encoding="utf-8"))["profiles"])
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        profiles = 0
     days = [p for p in (DOCS / "daily").glob("20*.html")]
-    return dict(engines=len(engines), lectures=len(lectures), arts=len(arts), atoms=atoms, days=len(days))
+    return dict(engines=len(engines), lectures=len(lectures), arts=len(arts),
+                atoms=atoms, days=len(days), profiles=profiles)
 
 
 CSS = """
@@ -83,11 +88,11 @@ CSS = """
 .who{border-top:1px solid var(--ink);padding:48px 0 72px;font:400 17px/2.1 var(--serif);color:var(--ink2);max-width:40em}
 .who b{color:var(--ink);font-weight:600}
 /* 评测页 */
-.ev{max-width:820px;margin:0 auto;padding:72px 32px 48px}
-.ev .mk{width:110px;margin-bottom:22px}
-.ev h1{font:900 38px/1.4 var(--serif);letter-spacing:.12em}
-.ev .lead{font:400 17px/2 var(--serif);color:var(--ink2);margin:16px 0 40px;max-width:34em}
-.tool{border-top:1px solid var(--ink);padding:30px 0 34px;display:grid;grid-template-columns:150px 1fr;gap:28px}
+.ev{max-width:900px;margin:0 auto;padding:82px 36px 64px}
+.ev .mk{width:110px;margin-bottom:24px}
+.ev h1{font:900 clamp(38px,5vw,52px)/1.35 var(--serif);letter-spacing:.1em}
+.ev .lead{font:400 17px/2.05 var(--serif);color:var(--ink2);margin:18px 0 42px;max-width:35em;padding-left:18px;border-left:2px solid var(--zhu)}
+.tool{border-top:1px solid var(--ink);padding:31px 0 35px;display:grid;grid-template-columns:116px 1fr;gap:36px}
 .tool .k{font:12px var(--mono);letter-spacing:.18em;color:var(--ink2);padding-top:6px}
 .tool h2{font:600 22px/1.5 var(--serif);margin-bottom:8px}
 .tool p{font:400 15.5px/1.95 var(--serif);color:var(--ink2)}
@@ -235,20 +240,30 @@ def eval_page(c):
     ran = "是否已跑 | **否**" not in blind
     return f"""<main class="ev">{mark(2, 110)}
 <h1>写作评测</h1>
-<p class="lead">引擎说自己能写出某种风格，讲义说某个手法管用——这些话都要拿结果来验。评测分三层：每天的批改，机器的初筛，人的盲评。</p>
-<section class="tool"><div class="k">01 · 每天</div><div>
+<p class="lead">引擎说自己能写出某种风格，讲义说某个手法管用——这些话都要拿结果来验。先从一段自己的文字开始，再看机器与人的评测。</p>
+<section class="tool"><div class="k">01 · 自己</div><div>
+<h2>风格体检</h2><p>粘贴一段文字，看看哪些写作动作有可观察的表面线索。全部在浏览器本地运行，不上传、不保存原文；结果是练习入口，不是好坏评分。</p>
+<span class="st live">免费 · 即时 · 本地处理</span>
+<div class="links"><a href="diagnose.html">开始体检 →</a></div></div></section>
+<section class="tool"><div class="k">02 · 每天</div><div>
 <h2>批改台</h2><p>写作端每天用一个引擎写一篇；没过机检的稿子打回重写，过了的交给评审逐条核对风格要点、挑出最该改的一句、提炼一条经验。全程留档，落选稿也能展开看。</p>
 <span class="st live">运行中 · {c['days']} 天</span>
 <div class="links"><a href="../daily/">进入批改台 →</a><a href="../daily/gems.html">句库与经验 →</a></div></div></section>
-<section class="tool"><div class="k">02 · 机器</div><div>
+<section class="tool"><div class="k">03 · 机器</div><div>
 <h2>AI 腔检查器</h2><p>扫描套话、金句腔、排比堆砌、网感词，按引擎各自的口径打分。分数是门槛，不是评价：过了只说明没有明显的机器味，好不好还得人看。</p>
-<span class="st">v0.2 · 16 档口径</span>
+<span class="st">v0.2 · {c['profiles']} 档口径</span>
 <div class="links"><a href="{GH}/blob/master/tools/ai-flavor-checker.py">源码 ↗</a></div></div></section>
-<section class="tool"><div class="k">03 · 人</div><div>
+<section class="tool"><div class="k">04 · 人</div><div>
 <h2>盲评</h2><p>同一道题，引擎版与裸模型版打乱顺序交给评分者，不告诉谁是谁，每题两人。胜率用 Wilson 区间判定，样本不够就不下结论。</p>
 <span class="st{' live' if ran else ''}">{'已出结果' if ran else '尚未开跑 · 结果页如实留空'}</span>
 <div class="links"><a href="{GH}/blob/master/eval/DESIGN.md">设计 ↗</a><a href="{GH}/blob/master/eval/RESULTS.md">结果 ↗</a></div></div></section>
 </main>"""
+
+
+def diagnose_page():
+    """Read-only browser tool: user text is analysed locally and never submitted."""
+    source = ROOT / "tools" / "templates" / "diagnose.html"
+    return page("风格体检", source.read_text(encoding="utf-8"), "../")
 
 
 def patch_engines():
@@ -308,6 +323,7 @@ def main():
     (DOCS / "eval").mkdir(exist_ok=True)
     (DOCS / "eval/index.html").write_text(
         page("写作评测", f"<style>{CSS}</style>" + eval_page(c), "../"), encoding="utf-8")
+    (DOCS / "eval/diagnose.html").write_text(diagnose_page(), encoding="utf-8")
     # 引擎页由模板（原首页）生成，每次重建都从模板开始，保证幂等
     (DOCS / "engines").mkdir(exist_ok=True)
     (DOCS / "engines/index.html").write_text(
