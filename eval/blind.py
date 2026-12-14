@@ -22,7 +22,7 @@
 那是每人读 40 篇（约 3.6 万字），不现实。现在每题只分给 2 位评分者，
 每人 6–7 题（24–28 篇）。分配写进 eval/assign.json，可复现。
 
-说明：本文件在无 Python 沙箱内写成，未经实际执行。
+盲评输入与评分器的回归测试见 `eval/test_score.py`；输入检查也由质量工作流运行。
 """
 
 import argparse
@@ -59,16 +59,29 @@ def build_assign(topics):
     return assign
 
 
-def load_assign(topics):
+def load_assign(topics, write_missing=True):
+    """校验评分者分配。check 模式下缺文件时只在内存生成，不落盘。"""
     path = HERE / "assign.json"
     if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        missing = [t for t in topics if t not in data]
-        if missing:
-            sys.exit(f"[error] assign.json 缺题号：{', '.join(missing)}；删掉它重新生成")
-        return data
-    data = build_assign(topics)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            sys.exit(f"[error] 无法读取 assign.json：{exc}")
+    else:
+        data = build_assign(topics)
+        if write_missing:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    if not isinstance(data, dict):
+        sys.exit("[error] assign.json 顶层必须是对象")
+    missing = [t for t in topics if t not in data]
+    if missing:
+        sys.exit(f"[error] assign.json 缺题号：{', '.join(missing)}；删掉它重新生成")
+    for topic in topics:
+        raters = data[topic]
+        if (not isinstance(raters, list) or not raters or
+                any(not isinstance(r, str) or r not in RATERS for r in raters) or
+                len(set(raters)) != len(raters)):
+            sys.exit(f"[error] {topic} 的评分者分配无效：{raters!r}")
     return data
 
 
@@ -76,10 +89,21 @@ def load_key(topics):
     path = HERE / "key.json"
     if not path.exists():
         sys.exit("[error] 缺 key.json。先跑：python3 eval/score.py --make-key")
-    key = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        key = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        sys.exit(f"[error] 无法读取 key.json：{exc}")
+    if not isinstance(key, dict):
+        sys.exit("[error] key.json 顶层必须是对象")
     missing = [t for t in topics if t not in key]
     if missing:
         sys.exit(f"[error] key.json 缺题号：{', '.join(missing)}；重跑 --make-key")
+    for topic in topics:
+        mapping = key[topic]
+        if (not isinstance(mapping, dict) or sorted(mapping) != LABELS or
+                any(not isinstance(engine, str) for engine in mapping.values()) or
+                sorted(mapping.values()) != sorted(ENGINES)):
+            sys.exit(f"[error] {topic} 的匿名映射必须一一覆盖 A-D 与四个引擎")
     return key
 
 
@@ -126,9 +150,11 @@ def main(argv=None):
         unknown = [t for t in want if t not in topics]
         if unknown:
             sys.exit(f"[error] 未知题号：{', '.join(unknown)}")
+        if len(set(want)) != len(want):
+            sys.exit("[error] --topics 中题号重复")
         topics = want
     key = load_key(topics)
-    assign = load_assign(topics)
+    assign = load_assign(topics, write_missing=not args.check)
 
     # demo 模式下，引擎名对应 demo/<题号>/ 下的短文件名
     DEMO_NAME = {"baseline": "baseline", "sanlian-writing": "sanlian",

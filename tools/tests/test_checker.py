@@ -13,7 +13,7 @@ checker v0.2 的回归测试。
 3. 语料回归（可选）：若 tools/tests/fixtures/local/ 下有 21 篇原文，
    逐篇断言全部低于各自引擎门槛。原文受版权保护，不入库，见 sources/INDEX.md。
 
-说明：本文件在无 Python 沙箱内写成，未经实际执行。合并前请先跑一次。
+本测试由 `.github/workflows/quality.yml` 在每次 push 和 pull request 时运行。
 """
 
 import importlib.util

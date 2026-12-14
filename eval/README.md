@@ -38,6 +38,11 @@ python3 eval/score.py --input eval/rankings.csv > eval/RESULTS.md
 时会直接失败并指出文件与上下文**。这类泄露会让评分者反推版本，整轮排序作废，
 而且从数据上看不出来——所以必须拦在生成阶段。
 
+汇总器也会校验评分表：题号与 key 必须完全一致；同一评分者不能重复评同一题；
+非法行不会被静默跳过；必须覆盖 `assign.json` 中全部预定评分，才会生成结果。
+这样可避免不完整或重复数据被误当成完整样本来计算胜率与置信区间。
+输入契约回归测试：`python3 -m unittest discover -s eval -p 'test_*.py' -v`。
+
 ## 目录
 
 ```
@@ -48,6 +53,8 @@ eval/
 ├── tasks.py         生成 40 份任务书
 ├── blind.py         泄露检测 + 盲评包切分 + 分配表
 ├── score.py         抽签、评分表、汇总、置信区间判读
+├── test_blind.py    盲评元数据校验与只读检查回归测试
+├── test_score.py    评分输入契约回归测试
 ├── key.json         题号 → 匿名标签 → 引擎（--make-key 生成，别给评分者看）
 ├── assign.json      每题由哪 2 位评分者评（blind.py 生成）
 └── RESULTS.md       结果（现在是空的，等着被填）

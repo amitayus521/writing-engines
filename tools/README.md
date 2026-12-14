@@ -15,8 +15,16 @@
 | `build_articles.py` | 把引擎 `examples/*.md` 生成为官网文章页 | — |
 | `build_compare.py` | 把 `demo/<题号>/` 的四版生成为同题对照页 | — |
 | `run_prompts.py` | 按各引擎 `test-prompts.json` 的断言核对 `examples/` 产出（`--all`） | v0.1 |
-| `diagnose.py` | 诊断一篇稿子：命中的原子族估计 + 最缺的三族 + 练习链接 | v0.1 |
+| `diagnose.py` | 命令行诊断：原子族启发式估计 + 练习链接 | v0.1 |
+| `templates/diagnose.html` | 官网风格体检：纯浏览器运行，原文不上传、不存储；引导到练习和自愿产品反馈 | MVP |
 | `tests/test_checker.py` | checker 的回归测试 | v0.2 |
+| `tests/test_run_prompts.py` | manifest 正则、重复题号、缺失产出与空样本的失败模式 | v0.1 |
+
+## CI 与本地质量门禁
+
+`.github/workflows/quality.yml` 在 push、PR 和手动触发时运行：Python 编译检查、17 个引擎的严格 lint、单元/契约测试、checker 与引语自检、全部 prompt 断言及盲评算术自检。静态站点生成器唯一的第三方依赖列在 `requirements-build.txt`；核心检查工具仍只依赖 Python 标准库。
+
+`run_prompts.py` 将 manifest 无效、题目无示例、示例重复和空文本视为失败，不再把缺失的测试默认为跳过。人工断言仍明确标记为 `MANUAL`，不会伪装成自动验证。
 
 ## ai-flavor-checker.py v0.2
 

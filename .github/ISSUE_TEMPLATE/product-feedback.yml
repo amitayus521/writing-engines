@@ -1,0 +1,65 @@
+name: 产品体验反馈
+description: 帮助采风验证风格体检与写作练习是否解决真实问题。请勿提交原文或个人敏感信息。
+title: "[产品反馈] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢帮助我们验证产品方向。这不是付费承诺或效果保证。
+        **请不要粘贴你的原文、他人作品、联系方式或其他个人敏感信息。** Issue 内容可能公开展示。
+  - type: dropdown
+    id: scenario
+    attributes:
+      label: 你主要想解决哪类写作问题？
+      options:
+        - 个人随笔 / 散文
+        - 公众号 / 社交媒体内容
+        - 工作中的专业写作
+        - 公文 / 机构内容
+        - 学习写作与建立个人风格
+        - 其他
+    validations:
+      required: true
+  - type: dropdown
+    id: usefulness
+    attributes:
+      label: 这次风格体检对你有帮助吗？
+      options:
+        - 有，指出了我没注意到的写作动作
+        - 有一点，但建议不够具体
+        - 没有，结果不符合我的判断
+        - 我还没实际试用
+    validations:
+      required: true
+  - type: dropdown
+    id: next_value
+    attributes:
+      label: 哪种后续价值最值得你花时间，甚至考虑付费？
+      description: 选择最接近的一项；“暂时都不需要”也是有效答案。
+      options:
+        - 对比改稿前后，解释具体变化
+        - 针对我的稿子给人工评阅与修改建议
+        - 有步骤的写作练习与复测
+        - 为团队建立统一文风与质量标准
+        - 暂时都不需要付费产品
+    validations:
+      required: true
+  - type: dropdown
+    id: return_intent
+    attributes:
+      label: 你会在未来一个月再次使用这类工具吗？
+      options:
+        - 会
+        - 可能会
+        - 不会
+        - 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: 还有什么最重要的建议？
+      description: 最多 500 字。请描述你的需求或体验，不要贴原文。
+      placeholder: 我希望它能帮助我……
+    validations:
+      required: false

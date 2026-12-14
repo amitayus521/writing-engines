@@ -1,0 +1,40 @@
+name: quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+      - name: Install site-builder dependency
+        run: python -m pip install -r requirements-build.txt
+      - name: Compile Python tools
+        run: python -m compileall -q tools eval
+      - name: Smoke-test static-site builder imports
+        run: python -c "import sys; sys.path.insert(0, 'tools'); import build_articles, build_atoms, build_compare, build_daily, build_lecture, build_site"
+      - name: Lint all writing engines
+        run: python tools/lint_skill.py --all --strict
+      - name: Run tool unit and repository-contract tests
+        run: python -m unittest discover -s tools/tests -v
+      - name: Run evaluation input-contract tests
+        run: python -m unittest discover -s eval -p 'test_*.py' -v
+      - name: Run checker self-test
+        run: python tools/ai-flavor-checker.py --selftest
+      - name: Run quote-checker self-test
+        run: python tools/check_quotes.py --selftest
+      - name: Verify all prompt examples
+        run: python tools/run_prompts.py --all
+      - name: Verify blind-evaluation arithmetic
+        run: python eval/score.py --selftest

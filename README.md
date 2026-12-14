@@ -181,6 +181,7 @@ description／红线／指纹各自的写法。`tools/lint_skill.py` 让它可�
 | [`tools/ai-flavor-checker.py`](tools/ai-flavor-checker.py) | AI 味评分（v0.2，**按引擎**打分，可当门禁） |
 | [`tools/lint_skill.py`](tools/lint_skill.py) | 检查引擎是否符合 `SPEC.md`（E1–E11 十一项 + A1–A3 原子族标签，`--strict` 作准入线） |
 | [`tools/run_prompts.py`](tools/run_prompts.py) | 按各引擎 `test-prompts.json` 的断言自动核对 `examples/` 产出，`--all` 跑全库 |
+| [官网风格体检](https://greatbeing.github.io/writing-engines/eval/diagnose.html) | 浏览器内即时观察可见写作动作；不上传原文、不打质量分，并可接免费练习 |
 | [`tools/tests/test_checker.py`](tools/tests/test_checker.py) | checker 的回归测试（18 条断言） |
 | [`tools/build_articles.py`](tools/build_articles.py) | 把引擎 `examples/*.md` 生成为官网文章页 `docs/articles/` |
 | [`tools/build_compare.py`](tools/build_compare.py) | 把 `demo/<题号>/` 的四版生成为同题对照页 `docs/compare/` |

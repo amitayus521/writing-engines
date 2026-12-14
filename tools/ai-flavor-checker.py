@@ -36,9 +36,9 @@ v0.2 全部改成比率或密度：
 
 注意
 ----
-本文件在无 Python 环境的沙箱内写成，未经实际执行。合并前请先跑一次：
+改动词表或权重后，请运行内置自检与回归测试：
     python3 tools/ai-flavor-checker.py --selftest
-它与 tools/tests/test_checker.py 覆盖同一批断言。
+    python3 -m unittest tools.tests.test_checker
 """
 
 import argparse
